@@ -16,3 +16,5 @@ data/provenance/*.jsonl
 !data/provenance/.gitkeep
 data/*.jsonl
 data/*.json
+.agents/
+.claude/
