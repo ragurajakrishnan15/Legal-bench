@@ -131,6 +131,10 @@ class ExpertAnnotation(BaseModel):
     overall_label: GradeLabel
     overall_score: float = Field(ge=0.0, le=1.0)
     notes: str = ""
+    metadata: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Optional context, e.g. {'model_id': ...} when annotating a specific response",
+    )
 
 
 # ---------------------------------------------------------------------------
