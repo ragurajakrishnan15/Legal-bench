@@ -13,6 +13,7 @@ and fact patterns are fictional.
 from __future__ import annotations
 
 import random
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -523,6 +524,11 @@ def build_regulatory_gap_analysis(rng: random.Random, d: Difficulty) -> tuple[st
     return prompt, reference, {"missing": sorted(missing)}
 
 
+def _tidy(text: str) -> str:
+    """Collapse the double period produced when a name like 'Corp.' ends a sentence."""
+    return re.sub(r"(?<!\.)\.\.(?!\.)", ".", text)
+
+
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
@@ -544,7 +550,8 @@ class TaskTemplate:
         return f"{self.task_name}_{self.version}"
 
     def render(self, rng: random.Random, difficulty: Difficulty) -> tuple[str, str, dict]:
-        return self.builder(rng, difficulty)
+        prompt, reference, meta = self.builder(rng, difficulty)
+        return _tidy(prompt), _tidy(reference), meta
 
     def make_seeds(self, n: int = 3, seed: int = 0) -> list[dict[str, str]]:
         """Deterministic seed examples for few-shot LLM generation."""

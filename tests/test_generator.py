@@ -76,3 +76,10 @@ def test_quality_filter_rejects_residue_and_duplicates():
     bad = _sample("Identify the {clause} clause in this agreement between the parties here "
                   "and explain what it means for them.", "It is Clause 1.")
     assert not qf.apply(bad).accepted
+
+
+def test_no_double_periods_after_abbreviated_names():
+    for t in TASK_TEMPLATES.values():
+        for seed in range(25):
+            p, r, _ = t.render(random.Random(seed), t.difficulties[-1])
+            assert ".." not in p and ".." not in r

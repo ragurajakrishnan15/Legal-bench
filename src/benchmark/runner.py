@@ -16,6 +16,7 @@ from src.benchmark.coverage import coverage_gaps
 from src.benchmark.provenance import ProvenanceLogger, config_hash, fingerprint, manifest
 from src.config import PipelineConfig
 from src.evaluator.grader import Grader, get_grader
+from src.evaluator.rubrics import get_rubric
 from src.evaluator.scorer import aggregate
 from src.generator.pipeline import SyntheticDataGenerator
 from src.io import read_json, read_jsonl, read_yaml, write_json, write_jsonl
@@ -77,8 +78,10 @@ def model_prompt(sample: EvalSample, client: LLMClient) -> str:
 
 class BenchmarkRunner:
     def __init__(self, benchmark: BenchmarkConfig, config: PipelineConfig | None = None,
-                 grader: Grader | None = None, grader_model: str | None = None):
+                 grader: Grader | None = None, grader_model: str | None = None,
+                 rubric_dims: Sequence[str] | None = None):
         self.benchmark = benchmark
+        self.rubric_dims = list(rubric_dims) if rubric_dims else None
         self.config = config or PipelineConfig.load()
         if grader is None:
             g = self.config.evaluator.grader_llm
@@ -121,7 +124,7 @@ class BenchmarkRunner:
                 response = client.complete(model_prompt(s, client), system=LEGAL_SYSTEM)
             except LLMError as e:
                 response = f"[ERROR: {e}]"
-            return self.grader.grade(s, response, client.model_id)
+            return self.grader.grade(s, response, client.model_id, self._rubric(s))
 
         results: list[EvalResult] = []
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -130,6 +133,15 @@ class BenchmarkRunner:
                 if progress:
                     progress(i, len(samples))
         return results
+
+    def _rubric(self, s: EvalSample):
+        rubric = get_rubric(s.task_name, s.domain)
+        if self.rubric_dims:
+            dims = [d for d in rubric.dimensions if d.name in self.rubric_dims]
+            if not dims:
+                raise ValueError(f"None of {self.rubric_dims} are in rubric {rubric.rubric_id}")
+            rubric = rubric.model_copy(update={"dimensions": dims})
+        return rubric
 
     def run(self, model_id: str, tasks: Sequence[str] | None = None,
             progress: Callable[[int, int], None] | None = None,
