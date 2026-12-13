@@ -30,26 +30,40 @@ Status of the starting scaffold (v0.4.2 skeleton):
 
 ## Phases (one commit / push per phase)
 
-| # | Phase | Deliverables |
-|---|-------|--------------|
-| 0 | Baseline | git init, fix `pyproject.toml`, this plan, CI workflow (ruff + pytest) |
-| 1 | Core infra | `src/llm.py` (OpenAI / Anthropic / Mock clients, JSON extraction), `src/io.py` (JSONL read/write), `configs/pipeline.yaml` |
-| 2 | Generator | `templates.py` (12 tasks × 6 domains, seed examples, slot fillers), `quality_filter.py` (heuristic + LLM scoring), `pipeline.py` (generation, dedup, provenance) |
-| 3 | Evaluator | `rubrics.py` (4-dimension rubrics, domain weights, YAML loading), `grader.py` (LLM judge + heuristic grader), `scorer.py` (aggregation, bootstrap CIs, model comparison) |
-| 4 | Calibration | `agreement.py` (κ, weighted κ, ICC, α), `confusion.py`, `reliability.py` (report + history tracking) |
-| 5 | Contamination | `ngram.py`, `embedding.py` (ST or TF-IDF fallback), `detector.py` (exact + n-gram + embedding → `ContaminationReport`) |
-| 6 | Benchmark + preferences | `runner.py`, `provenance.py`, `coverage.py`, `configs/benchmark_lbf_v1.yaml`, `generator/preferences.py` (DPO / RLHF pairs) |
-| 7 | CLI | `src/cli.py` Typer app: `generate`, `evaluate`, `calibrate`, `preferences`, `contaminate`, `run`, `simulate-annotations`, `dashboard` |
-| 8 | Dashboard | `src/dashboard/app.py` Streamlit + Plotly (scores, domains, calibration, contamination) |
-| 9 | Tests + docs | `tests/test_*.py` for every subsystem, README updates, Docker check, tag `v0.5.0` |
+| # | Phase | Deliverables | Status |
+|---|-------|--------------|--------|
+| 0 | Baseline | git init, fix `pyproject.toml`, this plan, CI workflow (ruff + pytest) | ✅ |
+| 1 | Core infra | `src/llm.py` (OpenAI / Anthropic / Mock clients, JSON extraction), `src/io.py` (JSONL read/write), `configs/pipeline.yaml` | ✅ |
+| 2 | Generator | `templates.py` (12 tasks × 6 domains, seed examples, slot fillers), `quality_filter.py` (heuristic + LLM scoring), `pipeline.py` (generation, dedup, provenance) | ✅ |
+| 3 | Evaluator | `rubrics.py` (4-dimension rubrics, domain weights, YAML loading), `grader.py` (LLM judge + heuristic grader), `scorer.py` (aggregation, bootstrap CIs, model comparison) | ✅ |
+| 4 | Calibration | `agreement.py` (κ, weighted κ, ICC, α), `confusion.py`, `reliability.py` (report + history tracking) | ✅ |
+| 5 | Contamination | `ngram.py`, `embedding.py` (ST or TF-IDF fallback), `detector.py` (exact + n-gram + embedding → `ContaminationReport`) | ✅ |
+| 6 | Benchmark + preferences | `runner.py`, `provenance.py`, `coverage.py`, `configs/benchmark_lbf_v1.yaml`, `generator/preferences.py` (DPO / RLHF pairs) | ✅ |
+| 7 | CLI | `src/cli.py` Typer app: `generate`, `evaluate`, `calibrate`, `preferences`, `contaminate`, `run`, `simulate-annotations`, `dashboard` | ✅ |
+| 8 | Dashboard | `src/dashboard/app.py` Streamlit + Plotly (scores, domains, calibration, contamination) | ✅ |
+| 9 | Tests + docs | `tests/test_*.py` for every subsystem, README updates, Docker check, tag `v0.5.0` | ✅ |
+
+## Build log
+
+All phases complete in v0.5.0 (one commit per phase on `main`). Notable findings while building:
+
+- The original scaffold could not be installed (invalid build backend) or imported
+  (`src/generator/__init__.py` referenced missing modules); both fixed in phases 0 and 2.
+- Same-template samples share boilerplate (~20% 8-gram overlap), so training on data from the
+  same templates is correctly flagged by the contamination scan — regenerate with new templates
+  rather than new seeds when building training data.
+- With heavily imbalanced labels (most items "correct"), Cohen's κ stays low even at high raw
+  agreement (the kappa paradox). Read κ together with the confusion matrix and ICC.
+- The heuristic grader is shallow by design; it exists for offline runs and as a judge
+  fallback. Calibrate any grader against real expert annotations before trusting it.
 
 ## Definition of done
 
-- `pip install -e ".[dev]"` works; `lbforge --help` lists all commands.
-- `lbforge run --model mock:strong --benchmark lbf-v1 --contamination-check --calibration-report`
+- ✅ `pip install -e ".[dev]"` works; `lbforge --help` lists all commands.
+- ✅ `lbforge run --model mock:strong --benchmark lbf-v1 --contamination-check --calibration-report`
   completes offline and writes results + provenance.
-- `pytest` passes and `ruff check` is clean; CI green on GitHub.
-- Dashboard renders from `data/results/`.
+- ✅ `pytest` passes and `ruff check` is clean; CI green on GitHub.
+- ✅ Dashboard renders from `data/results/`.
 
 ## Out of scope / needs user input
 

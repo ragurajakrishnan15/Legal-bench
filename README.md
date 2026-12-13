@@ -1,5 +1,7 @@
 # LegalBench Forge
 
+[![CI](https://github.com/ragurajakrishnan15/Legal-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/ragurajakrishnan15/Legal-bench/actions/workflows/ci.yml)
+
 End-to-end pipeline for evaluating and improving legal LLMs through synthetic data generation, multi-rubric evaluation, automated grader calibration, and contamination-aware benchmarking.
 
 Built to close the loop between model failures, domain-expert feedback, and measurable training improvements — the core infrastructure behind iterative legal AI post-training.
@@ -51,20 +53,49 @@ LegalBench Forge addresses this by treating evaluation quality as a first-class 
 ## Setup
 
 ```bash
-git clone https://github.com/yourusername/legalbench-forge.git
-cd legalbench-forge
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+git clone https://github.com/ragurajakrishnan15/Legal-bench.git
+cd Legal-bench
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"            # core + test tooling (runs fully offline)
+pip install -e ".[llm]"            # + OpenAI / Anthropic SDKs for real models
+pip install -e ".[embeddings]"     # + sentence-transformers for semantic contamination scans
 
-# Configure your LLM provider
-cp .env.example .env
-# Edit .env with your API key (OpenAI or Anthropic)
+cp .env.example .env               # add OPENAI_API_KEY / ANTHROPIC_API_KEY if using real models
 ```
+
+### Offline quickstart (no API key needed)
+
+Every command works out of the box with the deterministic `mock` provider and the heuristic
+grader, so you can exercise the whole pipeline before spending tokens:
+
+```bash
+lbforge evaluate --models mock:weak,mock:strong --compare   # generates lbf-v1 on first use
+lbforge simulate-annotations                                # SIMULATED experts (demo only)
+lbforge calibrate --annotations data/expert_annotations_simulated.jsonl
+lbforge preferences --format dpo
+lbforge dashboard
+```
+
+### Model identifiers
+
+Models are addressed as `provider:model`:
+
+| Identifier | Meaning |
+|------------|---------|
+| `openai:gpt-4o-mini` | OpenAI Chat Completions |
+| `anthropic:claude-opus-5-5` | Anthropic Messages API (server-side refusal fallback on; set `LBF_ANTHROPIC_FALLBACKS=0` to disable) |
+| `mock:strong` / `mock:medium` / `mock:weak` / `mock:oracle` | Deterministic offline stand-ins of decreasing fidelity |
+
+Bare names (`gpt-4o-mini`) resolve against `LLM_PROVIDER`. Generation and grading defaults live in
+`configs/pipeline.yaml` (shipped set to `mock`; switch `provider`/`model` to use a real LLM —
+`generate --model ...` and `evaluate --grader ...` override per command).
 
 **Docker:**
 ```bash
 docker build -t legalbench-forge .
-docker run -e OPENAI_API_KEY=$OPENAI_API_KEY legalbench-forge run --tasks all
+docker run --rm -v "$PWD/data:/app/data" legalbench-forge evaluate --model mock:strong
+docker run --rm -e ANTHROPIC_API_KEY -v "$PWD/data:/app/data" legalbench-forge \
+  evaluate --model anthropic:claude-opus-5-5 --grader anthropic:claude-opus-5-5
 ```
 
 ## Usage
@@ -72,6 +103,9 @@ docker run -e OPENAI_API_KEY=$OPENAI_API_KEY legalbench-forge run --tasks all
 ### Generate synthetic evaluation data
 
 ```bash
+# List the 12 task templates
+lbforge tasks
+
 # Generate samples for all legal domains
 lbforge generate --domains all --samples-per-task 200
 
@@ -82,7 +116,9 @@ lbforge generate --domain contract_analysis --difficulty hard --samples 500
 lbforge generate --domains all --quality-threshold 0.7 --output data/samples/
 ```
 
-Each generated sample includes full provenance:
+With a real provider, `--strategy auto` uses few-shot LLM generation seeded from the templates;
+with `mock` it renders the templates programmatically (statutes and case citations are real,
+parties and facts are fictional). Each generated sample includes full provenance:
 ```json
 {
   "sample_id": "contract_clause_ext_0042",
@@ -107,26 +143,38 @@ Each generated sample includes full provenance:
 
 ```bash
 # Evaluate a model against the full benchmark
-lbforge evaluate --model legal-ft-v0.4 --benchmark lbf-v1
+lbforge evaluate --model openai:legal-ft-v0.4 --benchmark lbf-v1
 
 # Evaluate with specific rubric dimensions
-lbforge evaluate --model legal-ft-v0.4 --tasks citation_verification \
-  --rubric-dims correctness,citation_accuracy,reasoning
+lbforge evaluate --model openai:legal-ft-v0.4 --tasks citation_accuracy,hallucination_detection \
+  --rubric-dims correctness,citation_accuracy,reasoning_quality
 
 # Compare base vs post-trained model
-lbforge evaluate --models base-llm,legal-ft-v0.4 --benchmark lbf-v1 --compare
+lbforge evaluate --models openai:base-llm,openai:legal-ft-v0.4 --benchmark lbf-v1 --compare
 ```
 
 ### Calibrate automated graders
+
+Expert annotations are JSONL rows matching `ExpertAnnotation` in `src/models.py`
+(`sample_id`, `annotator_id`, `dimension_scores`, `overall_label`, `overall_score`, and optionally
+`metadata.model_id` to pin the annotation to one model's response).
 
 ```bash
 # Run calibration against expert annotations
 lbforge calibrate --annotations data/expert_annotations.jsonl --domain contract_analysis
 
 # Output: Cohen's kappa, ICC, confusion matrix, per-dimension reliability
+
+# No annotators yet? Simulate some to try the workflow (clearly flagged as simulated):
+lbforge simulate-annotations --results data/results/<run>.json
 ```
 
-Example calibration output:
+Kappa, ICC(2,1)/ICC(3,1), and Krippendorff's α are implemented directly and tested against
+published reference values (Shrout & Fleiss 1979; Krippendorff 2011). Each calibration is
+appended to `data/provenance/grader_reliability.jsonl`, and a drop in κ between reports is
+flagged as drift.
+
+Example calibration output (illustrative):
 ```
 Grader Calibration Report — contract_analysis
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -183,15 +231,19 @@ lbforge contaminate --train-data data/training_set.jsonl \
 # Output: overlap percentages, flagged pairs, recommendations
 ```
 
+Training data may be plain `{"text": ...}`, `prompt`/`completion`, or chat `messages` records.
+Embedding similarity uses sentence-transformers when installed and TF-IDF otherwise.
+
 ### Run the full benchmark
 
 ```bash
 # Full benchmark run with all checks
-lbforge run --model legal-ft-v0.4 --benchmark lbf-v1 \
+lbforge run --model openai:legal-ft-v0.4 --benchmark lbf-v1 \
   --contamination-check --calibration-report
 
-# Export results for the dashboard
-lbforge run --model legal-ft-v0.4 --benchmark lbf-v1 --export json
+# Contamination + calibration in one run, plus a CSV export
+lbforge run --model mock:strong --contamination-check --train-data data/training_set.jsonl \
+  --calibration-report --export csv
 ```
 
 ### Launch the dashboard
@@ -207,51 +259,45 @@ streamlit run src/dashboard/app.py
 ## Project Structure
 
 ```
-legalbench-forge/
 ├── src/
-│   ├── models.py              # Pydantic data models (EvalSample, Rubric, etc.)
-│   ├── config.py              # Pipeline configuration
-│   ├── cli.py                 # Typer CLI entry point
+│   ├── models.py              # Pydantic data models (EvalSample, Rubric, EvalResult, ...)
+│   ├── config.py              # Pipeline configuration + YAML / .env loading
+│   ├── llm.py                 # OpenAI / Anthropic / Mock clients (provider:model ids)
+│   ├── io.py                  # JSONL / JSON / YAML helpers
+│   ├── text.py                # Legal-aware sentence splitting, tokens, citation extraction
+│   ├── cli.py                 # Typer CLI entry point (lbforge)
 │   ├── generator/
-│   │   ├── templates.py       # Legal task templates with seed examples
+│   │   ├── templates.py       # 12 legal task templates with builders and seeds
 │   │   ├── pipeline.py        # Synthetic data generation + quality filtering
-│   │   ├── quality_filter.py  # LLM-based quality scoring and filtering
+│   │   ├── quality_filter.py  # Heuristic + LLM quality scoring, near-dup rejection
 │   │   └── preferences.py     # Chosen/rejected pair generation for DPO/RLHF
 │   ├── evaluator/
-│   │   ├── rubrics.py         # Multi-dimensional grading rubrics
-│   │   ├── grader.py          # LLM-as-judge automated grading
-│   │   └── scorer.py          # Score aggregation and normalization
+│   │   ├── rubrics.py         # 4-dimension rubrics, domain weights, YAML overrides
+│   │   ├── grader.py          # LLM-as-judge + heuristic grader
+│   │   └── scorer.py          # Aggregation, bootstrap CIs, paired model comparison
 │   ├── calibration/
 │   │   ├── agreement.py       # Cohen's kappa, ICC, Krippendorff's alpha
 │   │   ├── confusion.py       # Confusion matrix generation and analysis
-│   │   └── reliability.py     # Grader reliability tracking over time
+│   │   └── reliability.py     # Calibration reports, simulated annotations, drift tracking
 │   ├── contamination/
 │   │   ├── ngram.py           # N-gram overlap detection
-│   │   ├── embedding.py       # Embedding similarity scanning
+│   │   ├── embedding.py       # Embedding similarity (sentence-transformers or TF-IDF)
 │   │   └── detector.py        # Unified contamination detection pipeline
 │   ├── benchmark/
 │   │   ├── runner.py          # Benchmark orchestration
-│   │   ├── provenance.py      # Data provenance tracking
+│   │   ├── provenance.py      # Provenance log, eval-set manifests and fingerprints
 │   │   └── coverage.py        # Domain and difficulty coverage analysis
 │   └── dashboard/
 │       └── app.py             # Streamlit dashboard
 ├── configs/
 │   ├── pipeline.yaml          # Default pipeline config
 │   ├── benchmark_lbf_v1.yaml  # LBF benchmark task definitions
-│   └── rubrics/               # Task-specific grading rubrics
-├── data/
-│   ├── samples/               # Generated eval samples (JSONL)
-│   ├── results/               # Benchmark run results
-│   └── provenance/            # Generation and grading provenance logs
-├── tests/
-│   ├── test_generator.py
-│   ├── test_evaluator.py
-│   ├── test_calibration.py
-│   ├── test_contamination.py
-│   └── test_benchmark.py
+│   └── rubrics/               # Per-task rubric overrides (see _example.yaml)
+├── data/                      # samples/, results/, provenance/ (generated, git-ignored)
+├── tests/                     # pytest suite (offline; runs in CI on 3.10–3.12)
 ├── Dockerfile
 ├── pyproject.toml
-├── .env.example
+├── PLAN.md                    # Build plan and phase log
 └── README.md
 ```
 
@@ -271,7 +317,8 @@ When a benchmark score drops after retraining, the first question is "did the ev
 
 ## Example: Closing the Feedback Loop
 
-This is the workflow the pipeline is built around:
+This is the workflow the pipeline is built around (the numbers are an illustrative scenario, not
+measured results):
 
 1. **Customer reports** citation hallucinations in contract review → 47 tickets
 2. **New eval task** created: `citation_hallucination_detection` with 240 expert-curated samples
@@ -286,9 +333,9 @@ The pipeline automates steps 2-5, while steps 1 and 6 connect to product telemet
 
 - **Python 3.10+** with type hints throughout
 - **Pydantic v2** for data validation and serialization
-- **OpenAI / Anthropic SDKs** for LLM calls (generation and grading)
+- **OpenAI / Anthropic SDKs** for LLM calls (optional `[llm]` extra; a mock provider runs offline)
 - **SciPy + scikit-learn** for statistical calibration (kappa, ICC, confusion matrices)
-- **sentence-transformers** for embedding-based contamination detection
+- **sentence-transformers** for embedding-based contamination detection (optional; TF-IDF fallback)
 - **Streamlit + Plotly** for the interactive dashboard
 - **Typer + Rich** for the CLI
 - **Docker** for reproducible runs

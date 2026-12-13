@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "legalbench-forge"
-version = "0.4.2"
+version = "0.5.0"
 description = "Legal LLM Evaluation & Synthetic Data Pipeline"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -36,7 +36,6 @@ all = [
 ]
 dev = [
     "pytest>=7.4.0",
-    "pytest-asyncio>=0.23.0",
     "pytest-cov>=4.1.0",
     "ruff>=0.2.0",
     "mypy>=1.8.0",
@@ -57,4 +56,3 @@ select = ["E", "F", "I", "N", "W", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-asyncio_mode = "auto"
