@@ -1,0 +1,20 @@
+# LegalBench Forge benchmark v1 — 12 tasks across 6 legal domains.
+benchmark_id: lbf-v1
+version: "1.0"
+description: Core legal reasoning benchmark (synthetic, template-generated, provenance-tracked).
+samples_per_task: 20
+seed: 2024
+quality_threshold: 0.6
+tasks:
+  - {task_name: clause_extraction,       domain: contract_analysis,        difficulty: medium}
+  - {task_name: risk_flagging,           domain: contract_analysis,        difficulty: hard}
+  - {task_name: holding_identification,  domain: case_holding,             difficulty: medium}
+  - {task_name: precedent_matching,      domain: case_holding,             difficulty: hard}
+  - {task_name: statute_application,     domain: statutory_interpretation, difficulty: medium}
+  - {task_name: exception_handling,      domain: statutory_interpretation, difficulty: hard}
+  - {task_name: citation_accuracy,       domain: citation_verification,    difficulty: hard}
+  - {task_name: hallucination_detection, domain: citation_verification,    difficulty: hard}
+  - {task_name: checklist_completion,    domain: due_diligence,            difficulty: easy}
+  - {task_name: risk_flag_extraction,    domain: due_diligence,            difficulty: medium}
+  - {task_name: compliance_mapping,      domain: regulatory_compliance,    difficulty: medium}
+  - {task_name: regulatory_gap_analysis, domain: regulatory_compliance,    difficulty: hard}
