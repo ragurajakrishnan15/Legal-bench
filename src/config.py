@@ -78,3 +78,31 @@ class PipelineConfig(BaseModel):
         for d in [self.data_dir, self.output_dir, self.provenance_dir,
                   self.data_dir / "samples"]:
             d.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def samples_dir(self) -> Path:
+        return self.data_dir / "samples"
+
+    @classmethod
+    def load(cls, path: str | Path | None = None) -> PipelineConfig:
+        """Load from YAML; defaults to ``configs/pipeline.yaml`` when it exists."""
+        import yaml
+
+        path = Path(path) if path else Path("configs/pipeline.yaml")
+        if not path.exists():
+            return cls()
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        return cls.model_validate(data)
+
+
+def load_dotenv(path: str | Path = ".env") -> None:
+    """Minimal .env loader (no extra dependency). Existing env vars win."""
+    p = Path(path)
+    if not p.exists():
+        return
+    for line in p.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
