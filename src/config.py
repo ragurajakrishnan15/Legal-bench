@@ -50,9 +50,13 @@ class ContaminationConfig(BaseModel):
     """Configuration for contamination detection."""
 
     ngram_size: int = 8
-    ngram_overlap_threshold: float = 0.1  # percent
+    # A sample is flagged when this fraction of its n-grams also occur in training data.
+    ngram_overlap_threshold: float = 0.1
     embedding_similarity_threshold: float = 0.95
     embedding_model: str = "all-MiniLM-L6-v2"
+    embedding_backend: str = "auto"  # auto | sentence-transformers | tfidf
+    # The eval set is "clean" when fewer than this percent of samples are flagged.
+    max_contaminated_pct: float = 1.0
 
 
 class CalibrationConfig(BaseModel):
