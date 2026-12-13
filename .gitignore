@@ -14,3 +14,5 @@ data/provenance/*.jsonl
 !data/samples/.gitkeep
 !data/results/.gitkeep
 !data/provenance/.gitkeep
+data/*.jsonl
+data/*.json

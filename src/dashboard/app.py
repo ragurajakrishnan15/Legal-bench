@@ -23,8 +23,7 @@ from src.evaluator.rubrics import DIMENSIONS  # noqa: E402
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2",
           "#ec4647"]
 SEQUENTIAL_BLUE = ["#eaf3fd", "#bcd8f7", "#7fb3ee", "#3f8ce2", "#1d63b8", "#123f78"]
-TEXT_SECONDARY = "#666666"
-GRID = "#e6e6e6"
+TEXT_SECONDARY = "#888888"
 
 
 # ---------------------------------------------------------------------------
@@ -99,13 +98,12 @@ def dimension_scores(results: pd.DataFrame) -> pd.DataFrame:
 
 def _style(fig, height: int = 380):
     fig.update_layout(
-        template="plotly_white", height=height, margin={"l": 10, "r": 10, "t": 40, "b": 10},
+        height=height, margin={"l": 10, "r": 10, "t": 40, "b": 10},
         legend={"orientation": "h", "y": 1.08, "x": 0, "title": None},
         font={"size": 13}, bargap=0.25, bargroupgap=0.08,
-        hoverlabel={"bgcolor": "white"},
     )
-    fig.update_xaxes(showgrid=False, linecolor=GRID, tickfont={"color": TEXT_SECONDARY})
-    fig.update_yaxes(gridcolor=GRID, zeroline=False, tickfont={"color": TEXT_SECONDARY})
+    fig.update_xaxes(showgrid=False)
+    fig.update_yaxes(gridwidth=0.5, zeroline=False)
     fig.update_traces(marker_line_width=0, selector={"type": "bar"})
     return fig
 
@@ -137,6 +135,7 @@ def main() -> None:  # pragma: no cover - UI code
         return
     models = list(dict.fromkeys(runs["model_id"]))  # stable order across the whole history
     cmap = color_map(models)
+    order = {"model_id": models}
 
     tabs = st.tabs(["Overview", "Dimensions", "Distribution", "Calibration", "Contamination",
                     "History", "Samples"])
@@ -149,7 +148,7 @@ def main() -> None:  # pragma: no cover - UI code
                                        help=f"{len(sub)} samples · grader {r['grader']}")
         ds = domain_scores(res)
         fig = px.bar(ds, x="domain", y="score", color="model_id", barmode="group",
-                     color_discrete_map=cmap, range_y=[0, 1],
+                     color_discrete_map=cmap, range_y=[0, 1], category_orders=order,
                      labels={"score": "Mean score", "domain": "", "model_id": "Model"},
                      title="Mean score by legal domain")
         st.plotly_chart(_style(fig), width="stretch")
@@ -160,7 +159,7 @@ def main() -> None:  # pragma: no cover - UI code
     with tabs[1]:
         dm = dimension_scores(res)
         fig = px.bar(dm, x="dimension", y="score", color="model_id", barmode="group",
-                     color_discrete_map=cmap, range_y=[0, 1],
+                     color_discrete_map=cmap, range_y=[0, 1], category_orders=order,
                      labels={"score": "Mean score", "dimension": "", "model_id": "Model"},
                      title="Rubric dimensions")
         st.plotly_chart(_style(fig), width="stretch")
@@ -168,7 +167,7 @@ def main() -> None:  # pragma: no cover - UI code
                    "correct conclusions with fabricated citations.")
 
     with tabs[2]:
-        fig = px.box(res, x="model_id", y="overall_score", color="model_id",
+        fig = px.box(res, category_orders=order, x="model_id", y="overall_score", color="model_id",
                      color_discrete_map=cmap, points="all",
                      labels={"overall_score": "Overall score", "model_id": ""},
                      title="Per-sample score distribution")
@@ -246,6 +245,7 @@ def main() -> None:  # pragma: no cover - UI code
     with tabs[5]:
         fig = px.line(runs, x="timestamp", y="overall_score", color="model_id", markers=True,
                       color_discrete_map=cmap, range_y=[0, 1], hover_data=["run_id", "grader"],
+                      category_orders=order,
                       labels={"overall_score": "Overall score", "timestamp": "",
                               "model_id": "Model"},
                       title="Overall score across runs")
